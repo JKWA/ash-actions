@@ -70,7 +70,8 @@ defmodule MissionControl.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
-      {:funx, "~> 0.1.7"}
+      {:funx, git: "https://github.com/JKWA/funx.git", branch: "either-dsl"}
+
     ]
   end
 

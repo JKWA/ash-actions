@@ -1,31 +1,26 @@
 defmodule MissionControl.Assignment.Changes.EnforceSingleAssignment do
   use Ash.Resource.Change
-  import Funx.Monad
-  import Funx.Monad.Either
+  use Funx.Monad.Either
   import Funx.Foldable
-  import Funx.Utils
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn changeset, assignment ->
-      load_superhero(assignment)
-      |> bind(curry_r(&check_no_other_assignments/2).(assignment))
-      |> map_left(curry_r(&revert_assignment/3).(changeset).(assignment))
-      |> map(fn _superhero -> assignment end)
-      |> to_result()
+      either assignment.superhero_id, as: :tuple do
+        bind MissionControl.get_superhero()
+        bind check_no_other_assignments(assignment)
+        map_left revert_assignment(assignment, changeset)
+        map fn _superhero -> assignment end
+      end
     end)
   end
 
-  defp load_superhero(assignment) do
-    MissionControl.get_superhero(assignment.superhero_id)
-    |> from_result()
-  end
-
   defp check_no_other_assignments(superhero, assignment) do
-    MissionControl.list_assignments_by_superhero(superhero.id)
-    |> from_result()
-    |> map(curry_r(&filter_other_assignments/2).(assignment))
-    |> bind(curry_r(&validate_no_conflicts/2).(superhero))
+    either assignment.superhero_id, as: :tuple do
+      bind MissionControl.list_assignments_by_superhero()
+      map filter_other_assignments(assignment)
+      bind validate_no_conflicts(superhero)
+    end
   end
 
   defp filter_other_assignments(assignments, assignment) do

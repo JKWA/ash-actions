@@ -10,19 +10,12 @@ defmodule MissionControlWeb.DispatchLive.Index do
   def mount(_params, _session, socket) do
     show_closed = true
 
-    # superheroes =
-    #   Superhero
-    #   |> Ash.Query.sort(healthy?: :asc, alias: :asc)
-    #   |> Ash.Query.load(:healthy?)
-    #   |> Ash.read!()
-    #   |> Ash.load!([:win_rate])
-
     superheroes =
       either Superhero, as: :raise do
         map Ash.Query.sort(healthy?: :asc, alias: :asc)
         map Ash.Query.load(:healthy?)
-        bind(Ash.read())
-        bind(Ash.load([:win_rate]))
+        bind Ash.read()
+        bind Ash.load([:win_rate])
       end
 
     assignments = list_assignments(show_closed)
@@ -77,13 +70,17 @@ defmodule MissionControlWeb.DispatchLive.Index do
 
   @impl true
   def handle_event("superhero_on_duty", %{"id" => id}, socket) do
-    superhero = Ash.get!(Superhero, id)
+    Logger.debug("Setting superhero on duty: #{id}")
 
-    Logger.debug(inspect(superhero, label: "Setting superhero"))
+    result =
+      either Superhero, as: :tuple do
+        bind Ash.get(id)
+        bind MissionControl.on_duty_superhero()
+        bind Ash.load([:win_rate, :healthy?])
+      end
 
-    case MissionControl.on_duty_superhero(superhero) do
+    case result do
       {:ok, updated_superhero} ->
-        updated_superhero = Ash.load!(updated_superhero, [:win_rate, :healthy?])
         {:noreply, stream_insert(socket, :superheroes, updated_superhero)}
 
       {:error, error} ->
@@ -93,11 +90,15 @@ defmodule MissionControlWeb.DispatchLive.Index do
 
   @impl true
   def handle_event("superhero_off_duty", %{"id" => id}, socket) do
-    superhero = Ash.get!(Superhero, id)
+    result =
+      either Superhero, as: :tuple do
+        bind Ash.get(id)
+        bind MissionControl.off_duty_superhero()
+        bind Ash.load([:win_rate, :healthy?])
+      end
 
-    case MissionControl.off_duty_superhero(superhero) do
+    case result do
       {:ok, updated_superhero} ->
-        updated_superhero = Ash.load!(updated_superhero, [:win_rate, :healthy?])
         {:noreply, stream_insert(socket, :superheroes, updated_superhero)}
 
       {:error, error} ->
@@ -107,26 +108,37 @@ defmodule MissionControlWeb.DispatchLive.Index do
 
   @impl true
   def handle_event("superhero_recovery", %{"id" => id}, socket) do
-    superhero = Ash.get!(Superhero, id)
+    result =
+      either Superhero, as: :tuple do
+        bind Ash.get(id)
+        bind MissionControl.recovery_superhero()
+        bind Ash.load([:win_rate, :healthy?])
+      end
 
-    case MissionControl.recovery_superhero(superhero) do
+    case result do
       {:ok, updated_superhero} ->
-        updated_superhero = Ash.load!(updated_superhero, [:win_rate, :healthy?])
         {:noreply, stream_insert(socket, :superheroes, updated_superhero)}
 
       {:error, error} ->
-        handle_error(error, "off duty", socket)
+        handle_error(error, "recovery", socket)
     end
   end
 
   @impl true
   def handle_event("superhero_assign", %{"id" => id}, socket) do
-    superhero = Ash.get!(Superhero, id)
+    result =
+      either Superhero, as: :tuple do
+        bind Ash.get(id)
 
-    case MissionControl.create_assignment(%{
-           superhero_id: superhero.id,
-           name: superhero.alias <> " Assignment"
-         }) do
+        bind fn superhero ->
+          MissionControl.create_assignment(%{
+            superhero_id: superhero.id,
+            name: superhero.alias <> " Assignment"
+          })
+        end
+      end
+
+    case result do
       {:ok, _assignment} ->
         {:noreply, socket}
 
@@ -137,45 +149,29 @@ defmodule MissionControlWeb.DispatchLive.Index do
 
   @impl true
   def handle_event("dispatch_assignment", %{"id" => id}, socket) do
-    assignment = Ash.get!(MissionControl.Assignment, id)
+    result =
+      either MissionControl.Assignment, as: :tuple do
+        bind Ash.get(id)
+        bind MissionControl.dispatch_assignment()
+        bind Ash.load([:closed?, :maybe_superhero])
+      end
 
-    case MissionControl.dispatch_assignment(assignment) do
+    case result do
       {:ok, updated_assignment} ->
-        updated_assignment = Ash.load!(updated_assignment, [:closed?, :maybe_superhero])
-
-        {:noreply,
-         socket
-         |> stream_insert(:assignments, updated_assignment)}
+        {:noreply, stream_insert(socket, :assignments, updated_assignment)}
 
       {:error, error} ->
         handle_error(error, "dispatch assignment", socket)
     end
   end
 
-  # @impl true
-  # def handle_event("assignment_close", %{"id" => id}, socket) do
-  #   assignment = Ash.get!(MissionControl.Assignment, id)
-
-  #   case MissionControl.close_assignment(assignment) do
-  #     {:ok, updated_assignment} ->
-  #       updated_assignment = Ash.load!(updated_assignment, [:closed?, :maybe_superhero])
-
-  #       {:noreply,
-  #        socket
-  #        |> stream_insert(:assignments, updated_assignment)}
-
-  #     {:error, error} ->
-  #       handle_error(error, "close assignment", socket)
-  #   end
-  # end
-
   @impl true
   def handle_event("assignment_close", %{"id" => id}, socket) do
     result =
       either MissionControl.Assignment, as: :tuple do
-        bind(Ash.get(id))
-        bind(MissionControl.close_assignment())
-        bind(Ash.load([:closed?, :maybe_superhero]))
+        bind Ash.get(id)
+        bind MissionControl.close_assignment()
+        bind Ash.load([:closed?, :maybe_superhero])
       end
 
     case result do
@@ -189,30 +185,39 @@ defmodule MissionControlWeb.DispatchLive.Index do
 
   @impl true
   def handle_event("assignment_reopen", %{"id" => id}, socket) do
-    assignment = Ash.get!(MissionControl.Assignment, id)
+    result =
+      either MissionControl.Assignment, as: :tuple do
+        bind Ash.get(id)
+        bind MissionControl.reopen_assignment()
+        bind Ash.load([:closed?, :maybe_superhero])
+      end
 
-    case MissionControl.reopen_assignment(assignment) do
+    case result do
       {:ok, updated_assignment} ->
-        updated_assignment = Ash.load!(updated_assignment, [:closed?, :maybe_superhero])
-
-        {:noreply,
-         socket
-         |> stream_insert(:assignments, updated_assignment)}
+        {:noreply, stream_insert(socket, :assignments, updated_assignment)}
 
       {:error, error} ->
-        handle_error(error, "close assignment", socket)
+        handle_error(error, "reopen assignment", socket)
     end
   end
 
   @impl true
   def handle_event("assignment_delete", %{"id" => id}, socket) do
-    assignment = Ash.get!(MissionControl.Assignment, id)
+    result =
+      either MissionControl.Assignment, as: :tuple do
+        bind Ash.get(id)
 
-    case Ash.destroy(assignment) do
-      :ok ->
-        {:noreply, stream_delete(socket, :assignments, assignment)}
+        bind fn assignment ->
+          case Ash.destroy(assignment) do
+            :ok -> {:ok, assignment}
+            {:ok, result} -> {:ok, result}
+            {:error, _} = error -> error
+          end
+        end
+      end
 
-      {:ok, _} ->
+    case result do
+      {:ok, assignment} ->
         {:noreply, stream_delete(socket, :assignments, assignment)}
 
       {:error, error} ->
@@ -283,18 +288,6 @@ defmodule MissionControlWeb.DispatchLive.Index do
     {:noreply, stream_insert(socket, :superheroes, superhero)}
   end
 
-  # defp list_assignments(show_closed) do
-  #   MissionControl.Assignment
-  #   |> maybe_filter_closed(show_closed)
-  #   |> Ash.Query.sort(closed?: :asc, inserted_at: :desc)
-  #   |> Ash.Query.load(:closed?)
-  #   |> Ash.read!()
-  #   |> Ash.load!([:maybe_superhero])
-  # end
-
-  # defp maybe_filter_closed(query, true), do: query
-  # defp maybe_filter_closed(query, false), do: Ash.Query.filter(query, closed?: false)
-
   defp list_assignments(show_closed) do
     either MissionControl.Assignment, as: :raise do
       map maybe_filter_closed(show_closed)
@@ -305,10 +298,8 @@ defmodule MissionControlWeb.DispatchLive.Index do
     end
   end
 
-  defp maybe_filter_closed(show_closed) do
-    fn query ->
-      if show_closed, do: query, else: Ash.Query.filter(query, closed?: false)
-    end
+  defp maybe_filter_closed(query, show_closed) do
+    if show_closed, do: query, else: Ash.Query.filter(query, closed?: false)
   end
 
   defp handle_error(error, operation_name, socket) do

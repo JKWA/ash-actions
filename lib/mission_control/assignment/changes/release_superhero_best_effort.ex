@@ -1,52 +1,20 @@
 defmodule MissionControl.Assignment.Changes.ReleaseSuperheroBestEffort do
   use Ash.Resource.Change
-  import Funx.Monad
-  import Funx.Monad.Either
-  require Logger
+  use Funx.Monad.Either
+
+  alias MissionControl.Superhero.Notifiers.BroadcastUpdate
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, assignment ->
-      load_superhero(assignment)
-      |> bind(&off_duty_superhero/1)
-      |> map(&tap_broadcast_off_duty_superhero/1)
-      |> then(fn _ -> {:ok, assignment} end)
+      either assignment.superhero_id do
+        bind MissionControl.get_superhero()
+        bind MissionControl.off_duty_superhero()
+        map BroadcastUpdate
+      end
+
+      # Always return success with the assignment, ignore superhero release errors
+      {:ok, assignment}
     end)
   end
-
-  defp load_superhero(assignment) do
-    MissionControl.get_superhero(assignment.superhero_id)
-    |> from_result()
-  end
-
-  defp off_duty_superhero(superhero) do
-    superhero
-    |> MissionControl.off_duty_superhero()
-    |> from_result()
-  end
-
-  defp tap_broadcast_off_duty_superhero(updated_superhero) do
-    broadcast_update(MissionControl.Superhero, updated_superhero)
-    updated_superhero
-  end
-
-  defp broadcast_update(resource, record) do
-    notification =
-      Ash.Notifier.Notification.new(
-        resource,
-        data: record,
-        action: %{type: :update}
-      )
-
-    Phoenix.PubSub.broadcast(
-      MissionControl.PubSub,
-      "#{resource_prefix(resource)}:#{record.id}",
-      %{
-        topic: "#{resource_prefix(resource)}:#{record.id}",
-        payload: notification
-      }
-    )
-  end
-
-  defp resource_prefix(MissionControl.Superhero), do: "superhero"
 end

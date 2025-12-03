@@ -12,7 +12,7 @@ defmodule MissionControl.Assignment.Changes.DispatchSuperhero do
       either assignment.superhero_id, as: :tuple do
         bind get_superhero(assignment)
         bind MissionControl.dispatch_superhero()
-        map BroadcastUpdate
+        tap BroadcastUpdate
         map_left handle_dispatch_error(assignment)
         map fn _ -> assignment end
       end

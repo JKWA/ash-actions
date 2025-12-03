@@ -10,7 +10,7 @@ defmodule MissionControl.Assignment.Changes.ReleaseSuperheroBestEffort do
       either assignment.superhero_id do
         bind MissionControl.get_superhero()
         bind MissionControl.off_duty_superhero()
-        map BroadcastUpdate
+        tap BroadcastUpdate
       end
 
       # Always return success with the assignment, ignore superhero release errors

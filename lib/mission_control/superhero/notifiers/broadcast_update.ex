@@ -10,15 +10,22 @@ defmodule MissionControl.Superhero.Notifiers.BroadcastUpdate do
         action: %{type: :update}
       )
 
-    Phoenix.PubSub.broadcast(
-      MissionControl.PubSub,
-      "superhero:#{superhero.id}",
-      %{
-        topic: "superhero:#{superhero.id}",
-        payload: notification
-      }
-    )
+    case Phoenix.PubSub.broadcast(
+           MissionControl.PubSub,
+           "superhero:#{superhero.id}",
+           %{
+             topic: "superhero:#{superhero.id}",
+             payload: notification
+           }
+         ) do
+      :ok ->
+        {:ok, superhero}
 
-    superhero
+      {:error, reason} ->
+        {:error, reason}
+
+      other ->
+        {:error, {:unexpected_return, other}}
+    end
   end
 end

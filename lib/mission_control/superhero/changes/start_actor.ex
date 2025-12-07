@@ -1,28 +1,22 @@
 defmodule MissionControl.Superhero.Changes.StartActor do
   use Ash.Resource.Change
-  require Logger
+  use Funx.Monad.Either
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, superhero ->
-      case start_actor(superhero) do
-        {:ok, _pid} ->
-          Logger.info("Started actor for #{superhero.alias || superhero.name}")
-          {:ok, superhero}
+      either superhero, as: :tuple do
+        bind start_actor()
+        map fn _pid -> superhero end
+        map_left fn
+          {:already_started, _pid} ->
+            right(superhero)
 
-        {:error, {:already_started, _pid}} ->
-          Logger.debug("Actor already running for #{superhero.alias || superhero.name}")
-          {:ok, superhero}
-
-        {:error, reason} ->
-          Logger.error(
-            "Failed to start actor for #{superhero.alias || superhero.name}: #{inspect(reason)}"
-          )
-
-          {:error,
-           Ash.Error.Changes.InvalidChanges.exception(
-             message: "Failed to start superhero actor: #{inspect(reason)}"
-           )}
+          reason ->
+            left(Ash.Error.Changes.InvalidChanges.exception(
+              message: "Failed to start superhero actor: #{inspect(reason)}"
+            ))
+        end
       end
     end)
   end

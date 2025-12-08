@@ -21,11 +21,10 @@ defmodule MissionControl.Superhero.Notifiers.BroadcastUpdate do
       :ok ->
         {:ok, superhero}
 
+      # Note, broadcast is actually best effort, it only returns :ok.
+      # For our storyline we'll pretend it can error.
       {:error, reason} ->
         {:error, reason}
-
-      other ->
-        {:error, {:unexpected_return, other}}
     end
   end
 end
